@@ -1,53 +1,70 @@
 # Travel costs (flight + driving tools)
 
-Status: planned, not implemented.
+Status: partly implemented.
+
+| Part | Status |
+|---|---|
+| Driving distance, time, and gas cost | Implemented (2026-10-21) |
+| Weather forecast tool (not in the original plan) | Implemented (2026-10-21) |
+| Flight search | Planned, not implemented |
+| Dedicated tests for the travel tools and tool loop | Not written |
 
 ## Goal
 
-Answer "how much does it cost to get there?" for a user's home city. The
-answer lists two separate costs, with no combined total:
+Answer "how much does it cost to get there?" for a user's home city. The app
+answers the driving part today. Once flights are added, the two costs are
+listed separately, with no combined total:
 
-- **Driving, one way (estimate):** gas cost from the user's city to the park.
-- **Flight, round trip, per person:** cheapest fare to the park's airport.
+- **Driving (estimate):** gas cost, one way and round trip.
+- **Flight, round trip, per person (planned):** cheapest fare to the park's
+  airport.
 
-This is the app's first use of LLM tool calling. Unlike alerts, the router
-does not fetch anything; the answer model decides when to call the tools.
+Unlike alerts, the router does not fetch anything; the answer model decides
+when to call the tools.
 
 ## Design decisions
+
+### Driving and shared behavior (implemented)
 
 | # | Decision | Choice |
 |---|---|---|
 | 1 | Mechanism | OpenAI tool calling inside `stream_response`. The model decides when to call. |
-| 2 | Tools | `estimate_driving_cost` and `search_flights`. |
+| 2 | Tools | `get_route` (miles, time, origin state), then `get_transportation_cost` (gas cost from those miles). `get_weather` is separate. |
 | 3 | Scope | Travel cost only. No rental car, no entrance fee, no airport-to-park drive, no Channel Islands boat fare. |
-| 4 | Presentation | Driving and flight listed separately, each labeled. Never summed. |
-| 5 | Origin | A city the user gives. |
+| 4 | Presentation | Tool numbers are used exactly as returned. The model never adds costs together. |
+| 5 | Origin | A city or place the user gives. The model asks for it rather than guessing. |
 | 6 | Driving formula | `one_way_miles / mpg = gallons`, `gallons * price_per_gallon = cost`. Computed in Python, never by the model. Shown as an estimate with the working. |
-| 7 | Distance | OpenRouteService road route, origin city to a fixed park visitor-center point. |
-| 8 | Origin geocoding | OpenRouteService geocoder (same key). Also supplies the origin state for the gas price. |
+| 7 | Distance | OpenRouteService road route, from the origin to a fixed point per park or to a specific place such as Glacier Point. |
+| 8 | Geocoding | OpenRouteService geocoder (same key), US only. A place that names a park is searched within 50 km of it. Also supplies the origin state for the gas price. |
 | 9 | MPG | Default 25. Use the user's number if given. |
-| 10 | Gas price | EIA weekly retail regular gasoline. Most specific match for the origin: city, then state, then PADD region, then U.S. average. The answer names the one used and its week. |
-| 11 | Drive direction | One way. |
-| 12 | Flight API | SerpApi, `engine=google_flights`. |
-| 13 | Park airport | Fixed table (below). |
-| 14 | Origin airport | The model passes the IATA code for the user's city as a tool argument. |
-| 15 | Flight dates | Required. The model asks the user for travel dates before calling `search_flights`. |
-| 16 | Flight shape | Round trip (`type=1`), 1 adult, economy, USD. Priced per person. |
-| 17 | Flight output | Cheapest option (price, airlines, stops, total duration), `price_insights` (price level, typical range), and the Google Flights URL. |
-| 18 | Tool loop | At most 3 tool rounds; after that the model must answer in text. Parallel calls in one round are allowed. |
-| 19 | Tool errors | Caught and returned to the model as the tool output (`{"error": "..."}`). The model tells the user that cost is unavailable. The request does not fail. |
-| 20 | Caching | None. Every call hits the API. Each flight question uses one SerpApi search (~100 free/month). |
-| 21 | Timeouts | None (user's choice). A hung API call hangs that chat. |
+| 10 | Gas price | EIA weekly retail regular gasoline. Most specific match for the origin: state, then PADD region, then U.S. average. No city-level prices. The tool returns the area used and its week. |
+| 11 | Drive direction | One way and round trip (one way × 2). |
+| 12 | Tool loop | At most 3 tool rounds; after that the model must answer in text. Several calls in one round are handled. |
+| 13 | Tool errors | Caught and returned to the model as a plain-text message. The model tells the user the data is unavailable. The request does not fail. |
+| 14 | Caching | Gas prices: 6 hours in process memory, with California's price fetched at app start. Routes and forecasts are not cached. |
+| 15 | Timeouts | OpenRouteService and weather: 10s per request. EIA: 30s, because it is slow and uneven. |
+
+### Flights (planned)
+
+| # | Decision | Choice |
+|---|---|---|
+| 16 | Flight API | SerpApi, `engine=google_flights`. |
+| 17 | Park airport | Fixed table (below). |
+| 18 | Origin airport | The model passes the IATA code for the user's city as a tool argument. |
+| 19 | Flight dates | Required. The model asks the user for travel dates before calling `search_flights`. |
+| 20 | Flight shape | Round trip (`type=1`), 1 adult, economy, USD. Priced per person. |
+| 21 | Flight output | Cheapest option (price, airlines, stops, total duration), `price_insights` (price level, typical range), and the Google Flights URL. |
+| 22 | Flight caching | None. Each flight question uses one SerpApi search (~100 free/month). |
 
 ## Park table
 
-`PARK_TRAVEL` in `src/tools/park_travel.py`, keyed by the codes in
-`PARK_DISPLAY_NAMES`. Coordinates checked against OpenStreetMap on
-2026-09-24.
+The coordinates are `PARK_ROUTE_POINTS` in `src/tools/route.py`, keyed by the
+codes in `PARK_DISPLAY_NAMES` and checked against OpenStreetMap on 2026-09-24.
+The airports are for the planned flight search and are not in the code yet.
 
-| Code | Visitor center | Lat, lon | Airport |
+| Code | Route point | Lat, lon | Airport (planned) |
 |---|---|---|---|
-| chis | Robert J. Lagomarsino VC, Ventura Harbor | 34.2485, -119.2666 | LAX |
+| chis | Ventura Harbor | 34.2485, -119.2666 | LAX |
 | deva | Furnace Creek VC | 36.4614, -116.8670 | LAS |
 | jotr | Joshua Tree VC | 34.1339, -116.3156 | PSP |
 | lavo | Kohm Yah-mah-nee VC | 40.4378, -121.5338 | RDD |
@@ -56,15 +73,15 @@ does not fetch anything; the answer model decides when to call the tools.
 | seki | Foothills VC | 36.4909, -118.8252 | FAT |
 | yose | Yosemite Valley VC | 37.7487, -119.5872 | FAT |
 
-Channel Islands' driving cost ends at the Ventura Harbor dock; the answer
-notes the boat is not included.
+Channel Islands' driving cost ends at Ventura Harbor; the answer notes the
+boat is not included.
 
 ## Flow
 
 ```
 user message
-  └─► route_message (unchanged)
-        ├─ out_of_scope / ambiguous ──► reply as today
+  └─► route_message
+        ├─ out_of_scope / ambiguous ──► router's reply, no tools
         └─ in_scope
              ├─► retrieve_chunks(...)
              ├─► alerts_context(...)
@@ -77,102 +94,94 @@ user message
                    after round 3: tool_choice="none" ──► text only
 ```
 
-## Changes
+## Implemented
 
-### `src/tools/park_travel.py` (new)
+### `src/tools/route.py`
 
-- `PARK_TRAVEL = {"yose": {"airport": "FAT", "lat": ..., "lon": ...}, ...}`.
+- Env: `ORS_API_KEY`.
+- `get_route(origin, destination) -> str`: miles, drive time, and origin state
+  as text. Each end is a park code (fixed point) or a place name (geocoded).
+- `geocode(place)`: ORS `GET /geocode/search`, `size=1`. State from
+  `features[0].properties.region_a`. Raises `PlaceNotFound` if nothing matches.
+- `drive(start, end)`: ORS `POST /v2/directions/driving-car`, snapping each
+  point to a road within 5 km. Returns miles and seconds.
 
-### `src/tools/driving_cost.py` (new)
+### `src/tools/transportation_cost.py`
 
-- Env: `ORS_API_KEY`, `EIA_API_KEY`.
-- `geocode(city) -> (lon, lat, state_abbrev)`: ORS `GET /geocode/search`
-  with `text=city`, `size=1`. State from `features[0].properties.region_a`.
-  Raises if nothing matches.
-- `road_miles(origin, destination) -> float`: ORS
-  `POST /v2/directions/driving-car` with `[[lon, lat], [lon, lat]]`;
-  `routes[0].summary.distance` meters converted to miles.
-- `gas_price(city, state) -> (price, label, week)`: EIA v2
-  `GET /v2/petroleum/pri/gnd/data/` with `frequency=weekly`, `data[]=value`,
-  `facets[product][]=EPMR` (regular), `facets[duoarea][]=<code>`, sorted by
-  `period` desc, `length=1`. Uses `value` and `period` from `response.data[0]`.
+- Env: `EIA_API_KEY`.
+- `get_transportation_cost(miles, origin_state, mpg=None) -> str`: gallons,
+  price with its area and week, and one-way and round-trip cost as text.
+- `gas_price(state) -> (price, area_label, week)`: EIA v2
+  `GET /v2/petroleum/pri/gnd/data/`, weekly, `EPMR` (regular), latest week.
   Tries `duoarea` codes in order (checked 2026-09-24):
-  - City: `Y05LA` Los Angeles, `Y05SF` San Francisco, `Y48SE` Seattle,
-    `YBOS` Boston, `YORD` Chicago, `YCLE` Cleveland, `YDEN` Denver,
-    `Y44HO` Houston, `YMIA` Miami, `Y35NY` New York City.
   - State: `SCA`, `SCO`, `SFL`, `SMA`, `SMN`, `SNY`, `SOH`, `STX`, `SWA`.
   - Region: `STATE_TO_PADD` maps each state to `R10`..`R40`; PADD 5 states
     other than California use `R5XCA` (PADD 5 except California).
   - Fallback: `NUS`.
-- `estimate_driving_cost(origin_city, park_code, mpg=25) -> dict`:
-  `{origin, park, one_way_miles, mpg, gallons, price_per_gallon,
-  price_source, price_week, estimated_cost}`, rounded for display.
 
-### `src/tools/flights.py` (new)
+### `src/tools/weather.py`
 
-- Env: `SERPAPI_API_KEY`.
-- `search_flights(origin_airport, park_code, outbound_date, return_date) -> dict`:
-  SerpApi `GET https://serpapi.com/search` with `engine=google_flights`,
-  `departure_id`, `arrival_id=PARK_TRAVEL[code]["airport"]`, dates,
-  `type=1`, `adults=1`, `currency=USD`, `hl=en`.
-- Picks the cheapest of `best_flights` + `other_flights`. Returns
-  `{origin_airport, destination_airport, outbound_date, return_date,
-  price, airlines, stops, total_duration_minutes, price_level,
-  typical_price_range, google_flights_url}`.
-- No flights found: returns `{"error": "no flights found"}`.
+- `get_weather(park_code) -> str`: National Weather Service forecast (about
+  4 days) for one fixed point per park. No API key.
 
-### `src/tools/__init__.py` (new)
+### `src/tools/__init__.py`
 
-- `TOOLS`: the two Responses API function schemas (`type: "function"`,
-  `strict: true`). `park_code` is an enum of the 8 codes. Dates are
-  `YYYY-MM-DD`. `mpg` is a number.
-- Tool descriptions say: use the nearest major airport's IATA code for
-  the user's city; only call `search_flights` once the user has given
-  travel dates.
+- `TOOLS`: the three Responses API function schemas (`strict: true`). `mpg` is
+  a number or null.
+- `TOOL_STATUS`: the text shown in the chat while a tool runs.
 - `run_tool(name, arguments_json) -> str`: dispatches, catches every
-  exception, returns JSON (`{"error": str(error)}` on failure).
+  exception, and returns text.
 
 ### `src/generation/generate_response.py`
 
-- `stream_response` becomes a loop of at most `MAX_TOOL_ROUNDS = 3`:
-  - Stream as today, yielding text deltas.
-  - Collect `function_call` items from `response.output_item.done`, and the
-    response id from `response.completed`.
-  - No calls: done. Otherwise run each through `run_tool` and call
-    `responses.create` again with `previous_response_id`, the
-    `function_call_output` items, the same `instructions`, `tools` and
-    `reasoning`.
+- `stream_response` allows at most `MAX_TOOL_ROUNDS = 3` tool rounds:
+  - Streams text deltas, then reads `function_call` items from the
+    `response.completed` event.
+  - No calls: done. Otherwise runs each through `run_tool` and calls
+    `responses.create` again with `previous_response_id` and the
+    `function_call_output` items.
   - The round after the cap uses `tool_choice="none"`.
-- `generate_response` is unused and stays as it is (no tools).
-- System prompt gains a "Travel costs" section:
-  - Use the tools for cost-to-get-there questions; never estimate prices
-    yourself.
-  - Ask for travel dates before searching flights.
-  - List "Driving, one way (estimate)" with the working (miles, MPG,
-    gallons, price per gallon and its source/week) and "Flight, round trip,
-    per person" with airline, stops, duration, price level, typical range
-    and the Google Flights link. Never add them together.
-  - If a tool returns an error, say that cost is unavailable right now.
-  - Channel Islands: the boat to the islands is not included.
+- `generate_response` has no tools.
+- The system prompt's "Tools" section covers when to call each tool, asking
+  for a starting point, showing the gas working, and saying the Channel
+  Islands boat fare is not included.
 
 ### `app.py`
 
-- No change: `stream_answer` already consumes `stream_response`.
+- Warms the California gas price in a background thread at startup.
 
-### `.env`
+## Planned: flight search
 
-- Add `SERPAPI_API_KEY`, `EIA_API_KEY`, `ORS_API_KEY`.
+### `src/tools/flights.py` (to create)
 
-## Tests
+- Env: `SERPAPI_API_KEY`.
+- `search_flights(origin_airport, park_code, outbound_date, return_date) -> str`:
+  SerpApi `GET https://serpapi.com/search` with `engine=google_flights`,
+  `departure_id`, `arrival_id` from the airport column above, dates,
+  `type=1`, `adults=1`, `currency=USD`, `hl=en`.
+- Picks the cheapest of `best_flights` + `other_flights`. Returns text, like
+  the other tools, with the fields in decision 21.
+- No flights found: returns a plain message saying so.
 
-No test makes a live API call.
+### Other changes
+
+- `src/tools/__init__.py`: add the `search_flights` schema, dispatcher entry,
+  and status text. `park_code` is an enum of the 8 codes and dates are
+  `YYYY-MM-DD`. The description says to use the nearest major airport's IATA
+  code for the user's city.
+- System prompt: ask for travel dates before searching flights, show the
+  fields in decision 21, and never add flight and driving costs together.
+
+## Tests to write
+
+No test should make a live API call.
 
 `tests/test_travel_tools.py` (mock `requests`):
 - Driving math: miles / MPG * price, with a custom MPG.
-- EIA fallback order: city, then state, then PADD, then U.S.
-- SerpApi parsing: cheapest across `best_flights` and `other_flights`,
-  `price_insights` fields, no-results error.
-- `run_tool` turns an exception into `{"error": ...}`.
+- EIA fallback order: state, then PADD, then U.S.
+- `run_tool` turns an exception into a text message.
+- With flights: cheapest across `best_flights` and `other_flights`,
+  `price_insights` fields, and the no-results message.
 
 `tests/test_tool_loop.py` (mock the OpenAI client):
 - Text-only reply streams as before.
@@ -181,11 +190,7 @@ No test makes a live API call.
 - Two calls in one round both run.
 - The loop stops after 3 rounds with `tool_choice="none"`.
 
-Checked by hand in the app: the model asks for dates before searching
-flights, and never sums the two costs.
-
 ## Not doing
 
-Caching, timeouts, rental cars, entrance fees, airport-to-park driving,
-boat fares, multiple travelers, one-way flights, an in-chat "checking
-prices" status.
+Rental cars, entrance fees, airport-to-park driving, boat fares, multiple
+travelers, one-way flights.
