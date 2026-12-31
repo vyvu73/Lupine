@@ -293,7 +293,7 @@ class RecordingTests(AdapterTestCase):
         self.assertEqual(router.name, "openai.responses.parse")
         self.assertEqual(router.outputs["output_parsed"]["route"], "in_scope")
         self.assertEqual([node.external_id for node in rounds], ["resp_1", "resp_2"])
-        self.assertEqual(rounds[0].requested_model, "gpt-5-mini")
+        self.assertEqual(rounds[0].requested_model, generate_response.MODEL)
         self.assertEqual(rounds[0].model, "gpt-5-mini-served")
         self.assertEqual(rounds[0].tokens.input_tokens, 10)
         self.assertTrue(all(node.parent_external_id == ROOT_ID for node in rounds))
@@ -449,14 +449,16 @@ class OverrideTests(AdapterTestCase):
         self.assertEqual(kitaru.session.origin, SessionOrigin.REPLAY)
         self.assertEqual(kitaru.nodes[ROOT_ID].inputs["question"], "Weather in Lassen?")
         self.assertEqual(kitaru.session.inputs, "Weather in Yosemite?")    # stored task inputs
-        self.assertEqual(kitaru.nodes["resp_1"].requested_model, "gpt-5-mini")
+        self.assertEqual(kitaru.nodes["resp_1"].requested_model, generate_response.MODEL)
 
     def test_model_map_replaces_only_listed_models(self):
         override = ReplayOverride(model={"gpt-4o": "gpt-5"})
         responses = weather_turn()
         policy = all_tools(static(StaticCase(match_mode=StaticMatchMode.SUBSET, result="sun")))
         self.run_turn(responses, FakeKitaru(replay=replay(policy, override)))
-        self.assertTrue(all(kwargs["model"] == "gpt-5-mini" for _, kwargs in responses.calls))
+        router_model, *answer_models = [kwargs["model"] for _, kwargs in responses.calls]
+        self.assertEqual(router_model, memory.MODEL)
+        self.assertEqual(set(answer_models), {generate_response.MODEL})
 
     def test_unsupported_model_param_is_refused_before_recording(self):
         override = ReplayOverride(model_params={"top_p": 0.5})

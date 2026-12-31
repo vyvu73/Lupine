@@ -15,13 +15,14 @@ API_KEY = os.getenv('OPENAI_API_KEY')
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
 client = wrap_openai(OpenAI(api_key=API_KEY))
-MODEL = os.getenv("OPENAI_MODEL") or "gpt-5-mini"
+MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 
 ROUTER_HISTORY_MESSAGES = 6
 
 # Routing and rewriting is a simple classification task; deeper reasoning
-# made it 3-6x slower (4-11s vs ~1.5s) with the same routes.
-ROUTER_REASONING = {"effort": "minimal"}
+# made gpt-5-mini 3-6x slower with the same routes. gpt-6 models have no
+# "minimal" setting; "none" is their lowest.
+ROUTER_REASONING = {"effort": "none"}
 
 
 ParkCode = Literal[tuple(PARK_DISPLAY_NAMES)]   # "chis", "deva", ..., "yose"

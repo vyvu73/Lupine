@@ -14,10 +14,10 @@ load_dotenv()
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
 client = wrap_openai(openai.OpenAI())
-MODEL = "gpt-5-mini"
+MODEL = "gpt-6.1-terra"
 
-# "low" halved answer time vs the default "medium" (15s -> 7.5s) and still
-# follows the multi-step rules below; "minimal" was no faster.
+# Chosen on gpt-5-mini, where "low" halved answer time vs the default "medium"
+# (15s -> 7.5s) and still followed the multi-step rules below.
 REASONING = {"effort": "low"}
 
 # A cost question needs two rounds (route, then cost); the round after the
