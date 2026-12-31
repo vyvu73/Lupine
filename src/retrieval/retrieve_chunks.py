@@ -18,6 +18,11 @@ REVIEW_SOURCE_TYPE = "tripadvisor"
 # plan's threshold prompts: "yes" margins <= 0.103, "no" margins >= 0.241.
 REVIEW_MAX_MARGIN = 0.15
 
+# Chunks per park when a question names several. Each park is searched on its
+# own: in one shared search, a single park can take every slot.
+CHUNKS_PER_PARK = {2: 5, 3: 4}
+MANY_PARKS_CHUNKS = 3     # four or more parks
+
 def get_db_connection():
     """Create and return a database connection"""
     database_url = os.getenv("DATABASE_URL")
@@ -101,16 +106,31 @@ def search_chunks(conn, query_vector, question, k=7, review_k=2):
 
 
 @traced
-def retrieve_chunks(question, k=7):
+def retrieve_chunks(question, k=7, park_codes=()):
     """
-    One-call entry point for chatpot.py: embed the question, open a
+    One-call entry point for app.py: embed the question, open a
     connection, run the (optionally park-scoped) vector search, and
     return the chunk rows.
+
+    With two or more park_codes (from the router), search each park
+    separately and return CHUNKS_PER_PARK chunks for each, with at most one
+    review per park; k is not used. Otherwise return k chunks.
     """
+    park_codes = list(dict.fromkeys(park_codes))
     conn = get_db_connection()
 
     try:
         query_vector = generate_embedding(question)
-        return search_chunks(conn, query_vector, question, k=k)
+        if len(park_codes) < 2:
+            return search_chunks(conn, query_vector, question, k=k)
+
+        per_park = CHUNKS_PER_PARK.get(len(park_codes), MANY_PARKS_CHUNKS)
+        return [
+            chunk
+            for code in park_codes
+            # The display name makes search_chunks filter to that park.
+            for chunk in search_chunks(conn, query_vector, PARK_DISPLAY_NAMES[code],
+                                       k=per_park, review_k=1)
+        ]
     finally:
         conn.close()

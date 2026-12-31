@@ -135,7 +135,7 @@ class RecordTurnTests(LiveTestCase):
         [tool] = kitaru.tools()
         self.assertEqual(tool.outputs, "forecast for yose")
         steps = kitaru.steps()
-        self.assertEqual(steps["retrieve_chunks"].inputs, {"question": "Weather in Yosemite?", "k": 7})
+        self.assertEqual(steps["retrieve_chunks"].inputs, {"question": "Weather in Yosemite?", "k": 7, "park_codes": ["yose"]})
         self.assertEqual(steps["alerts_context"].inputs, {"park_codes": ["yose"]})
         self.assertEqual(kitaru.closed, 1)
         self.assertEqual(live.recording_health(), {"complete": 1})

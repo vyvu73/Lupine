@@ -616,7 +616,7 @@ CHUNK = {"id": uuid.UUID("00000000-0000-0000-0000-00000000000a"), "source_type":
 RECORDED_CHUNK = {"source_type": "nps", "title": "Yosemite weather", "park_name": "Yosemite National Park",
                   "content": "Valley highs reach 90F in summer.", "metadata": {},
                   "id": "00000000-0000-0000-0000-00000000000a", "distance": 0.12}
-RETRIEVE_ARGS = {"question": "Weather in Yosemite?", "k": 7}
+RETRIEVE_ARGS = {"question": "Weather in Yosemite?", "k": 7, "park_codes": ["yose"]}
 ALERTS_ARGS = {"park_codes": ["yose"]}
 
 
@@ -708,7 +708,7 @@ class PipelineStepTests(AdapterTestCase):
                            retrieve_chunks=PassthroughConfig())
         self.run_turn(weather_turn(), FakeKitaru(replay=replay(policy)),
                       approved=frozenset({"retrieve_chunks"}))
-        self.retrieve.assert_called_once_with("Weather in Yosemite?", k=7)
+        self.retrieve.assert_called_once_with("Weather in Yosemite?", k=7, park_codes=["yose"])
 
     def test_error_result_is_refused_for_steps(self):
         policy = all_tools(history(), alerts_context=static(on_miss=ToolPolicyOnMiss.ERROR_RESULT))
@@ -742,7 +742,7 @@ class EmbeddingTests(AdapterTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-        def retrieve(question, k=7):
+        def retrieve(question, k=7, park_codes=()):
             # What the real step does first: embed the query with the module's client.
             retrieval.client.embeddings.create(model="text-embedding-3-small", input=question)
             return [CHUNK]
