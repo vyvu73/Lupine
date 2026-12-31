@@ -70,7 +70,7 @@ def answer_turn(message, history, conversation_id):
                 yield answer
                 return
 
-            chunks = retrieve_chunks(decision.standalone_question, k=7)
+            chunks = retrieve_chunks(decision.standalone_question, k=7, park_codes=decision.park_codes)
             alerts = alerts_context(decision.park_codes)
             for answer in stream_response(message, chunks, recent=history, alerts=alerts):
                 yield answer

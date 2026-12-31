@@ -142,7 +142,7 @@ class HandleMessageTests(unittest.TestCase):
         self.generate.return_value = iter(["Day", "Day 2 plan"])
 
         self.assertEqual(self.answer("what about day 2?", history), "Day 2 plan")
-        self.retrieve.assert_called_once_with("Day 2 of a Yosemite trip?", k=7)
+        self.retrieve.assert_called_once_with("Day 2 of a Yosemite trip?", k=7, park_codes=["yose"])
         self.alerts.assert_called_once_with(["yose"])
         self.generate.assert_called_once_with("what about day 2?", ["chunk"], recent=history, alerts="ALERTS")
 
