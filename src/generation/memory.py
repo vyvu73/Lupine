@@ -69,6 +69,8 @@ def route_message(history, question):
     - Conversational messages: greetings, thanks, "what can you do?",
       "make it shorter", "what about day 2?".
     - Informational questions about the parks above (e.g. park history).
+    - Requests to suggest or choose a park ("which park is best for
+      families?"), even when no park is named.
     - Mixed questions that include one of the parks above alongside an
       unsupported one (e.g. Yosemite vs Yellowstone).
     - Alerts, closures, or current conditions for a park named in the
